@@ -398,8 +398,6 @@
     50%    { box-shadow: 0 0 0 1px rgba(240,196,209,.95), 0 0 0 8px rgba(217,74,118,.10), 0 10px 24px -10px rgba(180,90,125,.55); }
   }
 
-  .music-btn.hidden{ opacity:0; pointer-events:none; transform: scale(.8); }
-
   /* ---------- 手机 ---------- */
   @media (max-width: 620px){
     body{ padding: 20px 12px; }
@@ -435,19 +433,17 @@
 </head>
 <body>
 
-<!-- 背景音乐：把 bgm.mp3 放在和本文件同一目录 -->
-<audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
+<!-- 背景音乐：加入了苹果专属属性 -->
+<audio id="bgm" src="bgm.mp3" loop preload="auto" playsinline webkit-playsinline></audio>
 
 <!-- 音乐开关 -->
-<button class="music-btn" id="musicBtn" type="button" aria-label="音乐开关" aria-pressed="true">
-  <!-- 播放中图标 -->
+<button class="music-btn muted" id="musicBtn" type="button" aria-label="音乐开关" aria-pressed="false">
   <svg class="ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M9 18V6l10-2v12"/>
     <circle cx="6.5" cy="18" r="2.6"/>
     <circle cx="16.5" cy="16" r="2.6"/>
   </svg>
-  <!-- 静音图标 -->
   <svg class="ico-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M9 18V6l10-2v12"/>
@@ -475,7 +471,7 @@
         <p class="sub">天天开心</p>
         <span class="rule"></span>
         <p class="quote">岁岁常欢愉<br>年年皆胜意</p>
-        <p class="sign">致biug</p>
+        <p class="sign">致我最好的朋友</p>
       </div>
 
       <div class="shots">
@@ -514,7 +510,6 @@
             </linearGradient>
           </defs>
 
-          <!-- 飘带 -->
           <g class="tail-l">
             <path d="M126 110 C118 144 108 170 100 190 L116 182 L124 196 L140 116 Z" fill="url(#gL)"/>
           </g>
@@ -522,7 +517,6 @@
             <path d="M134 110 C142 144 152 170 160 190 L144 182 L136 196 L120 116 Z" fill="url(#gR)"/>
           </g>
 
-          <!-- 左右环 -->
           <g class="loop-l">
             <path d="M128 92 C122 64 96 38 64 38 C34 38 18 66 20 92 C22 118 40 144 66 144 C92 144 116 114 128 92 Z" fill="url(#gL)"/>
             <path d="M64 46 C44 46 30 66 31 92" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2.5" stroke-linecap="round"/>
@@ -532,7 +526,6 @@
             <path d="M196 46 C216 46 230 66 229 92" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2.5" stroke-linecap="round"/>
           </g>
 
-          <!-- 中心结 -->
           <g class="knot">
             <rect x="112" y="71" width="36" height="48" rx="17" fill="url(#gL)"/>
             <rect x="118" y="77" width="10" height="20" rx="5" fill="rgba(255,255,255,.42)"/>
@@ -648,10 +641,13 @@ window.imgFail = function (img) {
     el.addEventListener('animationend', () => el.remove(), { once: true });
   }
 
-  /* ================= 4. 音乐控制 ================= */
-  const TARGET_VOLUME = 0.55;   // 想改音量改这里（0 ~ 1）
+  /* ================= 4. 音乐控制（苹果兼容版） ================= */
+  const TARGET_VOLUME = 0.55;   // 想要调音量就改这里（0 ~ 1）
   let fadeTimer = null;
-  let musicReady = false;
+  let isPlaying = false;
+
+  // 页面加载后立刻显示按钮，避免苹果用户因为加载慢看不到按钮
+  musicBtn.classList.remove('hidden');
 
   function fadeVolume(to, ms) {
     clearInterval(fadeTimer);
@@ -667,14 +663,32 @@ window.imgFail = function (img) {
   }
 
   function playMusic() {
-    if (!musicReady) return;
-    bgm.volume = 0;
+    // 必须直接在点击事件的同步栈中调用 play()
     const p = bgm.play();
-    if (p && p.catch) p.catch(() => { /* 被浏览器拦截就静默失败 */ });
-    fadeVolume(TARGET_VOLUME, 1600);      // 1.6 秒淡入，不会突然吓一跳
-    musicBtn.classList.add('playing');
-    musicBtn.classList.remove('muted');
-    musicBtn.setAttribute('aria-pressed', 'true');
+    
+    if (p !== undefined) {
+      p.then(() => {
+        // 播放成功
+        isPlaying = true;
+        musicBtn.classList.remove('muted');
+        musicBtn.classList.add('playing');
+        musicBtn.setAttribute('aria-pressed', 'true');
+        
+        bgm.volume = 0;
+        fadeVolume(TARGET_VOLUME, 1600); // 1.6秒淡入
+      }).catch((err) => {
+        // 播放失败（被拦截或文件没加载出来）
+        console.warn("音乐播放被拦截:", err);
+        isPlaying = false;
+        musicBtn.classList.add('muted');
+        musicBtn.classList.remove('playing');
+      });
+    } else {
+      // 老版本浏览器兼容
+      isPlaying = true;
+      musicBtn.classList.remove('muted');
+      musicBtn.classList.add('playing');
+    }
   }
 
   function pauseMusic() {
@@ -682,31 +696,20 @@ window.imgFail = function (img) {
     musicBtn.classList.remove('playing');
     musicBtn.classList.add('muted');
     musicBtn.setAttribute('aria-pressed', 'false');
+    isPlaying = false;
+    
     setTimeout(() => {
       if (bgm.volume <= 0.02) bgm.pause();
     }, 560);
   }
 
-  /* 音频就绪才显示按钮 */
-  bgm.addEventListener('canplaythrough', () => {
-    musicReady = true;
-    musicBtn.classList.remove('hidden');
-  }, { once: true });
-
-  /* 文件不存在 / 加载失败：隐藏按钮，贺卡照常使用 */
-  bgm.addEventListener('error', () => {
-    musicReady = false;
-    musicBtn.classList.add('hidden');
-    console.warn('背景音乐未加载：请把 bgm.mp3 放到与 HTML 同一目录。');
-  });
-
-  /* 开关按钮 */
+  // 右下角开关点击事件
   musicBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (bgm.paused) {
-      playMusic();
-    } else {
+    if (isPlaying) {
       pauseMusic();
+    } else {
+      playMusic();
     }
   });
 
@@ -720,14 +723,12 @@ window.imgFail = function (img) {
 
     card.classList.add('open');
 
-    /* 关键：在用户点击这个手势里起播，浏览器才允许 */
+    // 【关键】在这个用户直接点击的动作里立刻调用音乐播放
     playMusic();
 
-    /* 蝴蝶结散开的一瞬间，先来一波 */
     for (let i = 0; i < 46; i++) {
       setTimeout(spawnDrop, Math.random() * 1000);
     }
-    /* 之后持续飘落 12 秒 */
     rainTimer = setInterval(spawnDrop, 230);
     setTimeout(() => {
       clearInterval(rainTimer);
